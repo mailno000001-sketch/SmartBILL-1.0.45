@@ -1,0 +1,41 @@
+/* UX-REVIEW FIX (v21): Font Awesome font-display: swap override.
+   =============================================================================
+   The FA 7 package CSS declares every @font-face with `font-display: block`
+   (fa-solid-900, fa-regular-400, fa-brands-400), causing FOIT — icons are
+   INVISIBLE until the webfont downloads. A previous "fix" in globals.css
+   declared @font-face overrides with no `src` against the Font Awesome **6**
+   family names — doubly broken: (a) the installed package is 7.x whose
+   families are "Font Awesome 7 Free"/"7 Brands", and (b) an @font-face rule
+   without the required `src` descriptor is dropped by the spec, it does not
+   merge into an earlier rule.
+
+   The correct mechanism: re-declare the SAME (family, style, weight) tuples
+   with `font-display: swap` + the same woff2 `src`, in a file imported AFTER
+   the package CSS (see layout.tsx — this file is the last CSS import). The
+   last declaration for a given tuple wins, so the package's `block` is
+   overridden while the actual font files stay identical.
+
+   The src URLs point relatively into node_modules — deterministic for both
+   webpack and Turbopack css url() resolution (bare package specifiers in
+   url() are not reliably supported). */
+@font-face {
+  font-family: "Font Awesome 7 Free";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("../../node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Font Awesome 7 Free";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../node_modules/@fortawesome/fontawesome-free/webfonts/fa-regular-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Font Awesome 7 Brands";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../node_modules/@fortawesome/fontawesome-free/webfonts/fa-brands-400.woff2") format("woff2");
+}

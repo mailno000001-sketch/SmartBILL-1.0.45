@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SmartBILL",
+  "version": "1.0.45",
+  "identifier": "com.smartbill.desktop",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://localhost:3000",
+    "frontendDist": "../public"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SmartBILL — Invoice Manager",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "backgroundColor": "#f8fafc",
+        "url": "desktop-loading.html",
+        "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'sha256-3xRrkLAMxGM3ZBwr0HZGfO5i9npl9/pUtwLpIZIF2T8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/server/**/*"
+    ],
+    "externalBin": [
+      "binaries/smartbill-server"
+    ],
+    "copyright": "© 2026 SmartBILL",
+    "category": "Finance",
+    "shortDescription": "Offline-first GST invoice + billing manager for Indian SMEs.",
+    "longDescription": "SmartBILL is an offline-first GST billing + invoicing desktop application built with Next.js 16, Tauri 2, and IndexedDB. Generates GSTR-1/3B/9/9C, e-invoice, e-way bill, and ledger reports without requiring an always-on internet connection. AI invoice scanning uses the internet on demand."
+  },
+  "plugins": {}
+}

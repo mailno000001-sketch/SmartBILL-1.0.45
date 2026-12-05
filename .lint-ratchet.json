@@ -1,0 +1,5 @@
+{
+  "warningCount": 0,
+  "updatedAt": "2026-12-05T06:01:59.082Z",
+  "note": "1.0.44: 9->0 — the nine TanStack Virtual useVirtualizer compiler advisories (react-hooks/incompatible-library) are acknowledged with inline eslint-disable comments at each call site; this build runs no React Compiler, so the advisories do not apply"
+}

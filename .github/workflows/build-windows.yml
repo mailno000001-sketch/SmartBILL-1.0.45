@@ -1,0 +1,376 @@
+# SmartBILL — Build the Windows installer (NSIS setup .exe)
+# =============================================================================
+# This workflow produces a self-contained Windows installer for SmartBILL
+# that runs natively (no browser, no Node.js, no extra addons required on
+# the target machine). The only internet use on the user's machine is the
+# AI Scanner feature.
+#
+# Triggers:
+#   • Manual:  GitHub → Actions tab → "Build Windows Installer" → Run workflow
+#   • Tag:     push a tag like `v0.3.9` → builds + attaches to the Release
+#
+# What it does (in order):
+#   0. QUALITY GATE (ubuntu, cheap): `bun install` → Tauri crate↔npm
+#      version-alignment check (`bun run check:tauri` — v42) →
+#      `tsc --noEmit` → `eslint` → the full vitest suite (12k+ tests) →
+#      the WCAG theme contrast audit. The Windows job only starts when ALL
+#      of these are green — REMEDIATION P1.2 (2026-11): the 12k-test suite
+#      existed but was never enforced in this pipeline, so test regressions
+#      shipped silently in every installer.
+#   1. Checks out the code on a Windows runner.
+#   2. Installs Bun (the JS runtime), Rust (the Tauri compiler), + the
+#      Tauri CLI.
+#   3. Runs `bun install` to fetch JS dependencies + `tsc --noEmit`
+#      (fails fast with readable annotations on type errors).
+#   4. Generates the full Windows .ico icon set from the committed
+#      1024px logo PNG.
+#   5. Runs `bun run package:sidecar` which:
+#        a. Builds the Next.js standalone server (`bun run build`).
+#        b. Stages it into src-tauri/resources/server/ (server.js + .next/static
+#           + public + minimal node_modules).
+#        c. Downloads the Bun runtime for Windows x64 + stages it as
+#           src-tauri/binaries/smartbill-server-x86_64-pc-windows-msvc.exe.
+#   6. Runs `bunx tauri build --verbose` which:
+#        a. Compiles the Rust shell (src-tauri/src/lib.rs) — spawns the
+#           sidecar on startup, picks the first free local port
+#           (3000–3009, v32 auto-fallback), navigates the window.
+#           (tauri.conf.json deliberately has NO beforeBuildCommand —
+#           step 5 already staged the sidecar, so the Next.js build
+#           runs exactly once.)
+#        b. Bundles the standalone server + Bun binary + icons into the
+#           SmartBILL Windows setup .exe (NSIS installer — ONE installer
+#           format only, see the upgrade note below).
+#   7. Uploads the setup .exe as a downloadable artifact.
+#
+# UPGRADE / REPLACE (single-installer policy): SmartBILL ships EXACTLY ONE
+# Windows installer format — the NSIS .exe, always in perMachine mode
+# (C:\Program Files\SmartBILL, HKLM uninstall entry). Windows treats an
+# MSI product and an NSIS product as two UNRELATED apps, so shipping both
+# (and telling users to grab "either") caused two SmartBILLs to coexist
+# when an update was installed with the other format. The NSIS installer
+# also detects + cleanly uninstalls any old MSI/legacy per-user install
+# during setup, so installing a new version UPDATES/REPLACES the old one.
+# The installer version (0.4.{BUILD}) is stamped automatically by
+# `bun run package:source`, so every release is a real version increase.
+#
+# The resulting installer (~80-100 MB) contains:
+#   • The Tauri native window shell (~15 MB compiled Rust + webview glue)
+#   • The bundled Bun runtime (~50 MB)
+#   • The Next.js standalone server (~30 MB: server.js + .next/static + node_modules)
+#
+# On the user's Windows machine: double-click the setup .exe → installs to
+# Program Files → Start Menu shortcut "SmartBILL" → double-click to launch.
+# The app opens in a native 1440×900 window, fully offline except the AI
+# Scanner. Installing a newer setup .exe replaces the old version in place
+# (invoices + settings are kept — they live in the user profile, not the
+# install folder).
+
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target architecture'
+        type: choice
+        options:
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+        default: x86_64-pc-windows-msvc
+  push:
+    tags:
+      - 'v*'
+
+# REMEDIATION P1.2 (2026-11): least-privilege defaults for every job.
+# The release job below still escalates itself to `contents: write`
+# (it must, to attach artifacts) — everything else stays read-only.
+permissions:
+  contents: read
+
+jobs:
+  # ── Quality gates: cheap ubuntu run BEFORE spending Windows minutes ────
+  quality:
+    name: Quality gates (types + lint + tests + contrast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        # actions/checkout v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Setup Bun
+        # oven-sh/setup-bun v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.3.14
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Tauri crate ↔ npm version alignment
+        # v42 GUARD: the Windows job previously burned ~20 minutes and then
+        # failed inside `bunx tauri build` because the resolved Tauri Rust
+        # crates (src-tauri/Cargo.lock) and npm packages (bun.lock) had
+        # drifted onto different MINOR versions — the Tauri CLI hard-errors
+        # on that ("the Rust crates and JS packages are on different minor
+        # versions", exit 1). This check reads both committed lockfiles and
+        # fails HERE, in seconds, on the cheap ubuntu runner.
+        run: bun run check:tauri
+
+      - name: TypeScript check
+        run: bunx tsc --noEmit
+
+      - name: ESLint
+        # 0 errors required (warnings are accepted policy — see
+        # eslint.config.mjs header).
+        run: bun run lint
+
+      - name: Lint warning ratchet
+        # REMEDIATION P6-a: the accepted-warnings policy is fine, but the
+        # count must never GROW. Fails the build when the tree has more
+        # warnings than the committed .lint-ratchet.json baseline. Lower it
+        # with: bun run lint:ratchet -- --update --note "why"
+        run: bun run lint:ratchet
+
+      - name: Test suite (vitest)
+        # Full suite. NOTE: the two packaging-artifact suites
+        # (engine/package-source + engine/software-view) self-skip when
+        # no source zip artifact is present — they validate the DELIVERY
+        # zip and only run in the environment that generated it.
+        run: bun run test
+
+      - name: Theme contrast audit (WCAG AA)
+        run: bun run audit:contrast
+
+  build-windows:
+    name: Build SmartBILL (${{ inputs.target || 'x86_64-pc-windows-msvc' }})
+    needs: quality
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        # actions/checkout v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Setup Bun
+        # oven-sh/setup-bun v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.3.14
+
+      - name: Setup Rust (stable)
+        # dtolnay/rust-toolchain (stable branch, pinned by commit SHA —
+        # toolchain channel set explicitly because ref-name inference
+        # cannot work through a SHA pin)
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - name: Cache Rust build artifacts
+        # swatinem/rust-cache v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Print source version
+        # Prints the BUILD-VERSION.txt marker so the log's first lines show
+        # exactly which source generation is being built. If a build fails
+        # and this doesn't match the version you downloaded, the repository
+        # has stale code — push the latest source zip before re-running the
+        # workflow.
+        run: |
+          Write-Host "=============================================="
+          if (Test-Path BUILD-VERSION.txt) {
+            Write-Host "SOURCE VERSION:" (Get-Content BUILD-VERSION.txt -TotalCount 1)
+          } else {
+            Write-Host "SOURCE VERSION: UNKNOWN (pre-v4 code — STALE!)"
+          }
+          Write-Host "Commit: ${{ github.sha }}"
+          Write-Host "Bun:    $(bun --version)"
+          Write-Host "Rust:   $(rustc --version)"
+          Write-Host "=============================================="
+
+      - name: TypeScript check
+        # Fails fast with a readable annotation if type errors regress —
+        # much clearer than a deep failure inside the sidecar packaging.
+        run: bunx tsc --noEmit
+
+      - name: Generate Windows icon set
+        # Regenerates icons/icon.ico (+ .icns, PNGs) from the committed
+        # high-res PNG. Continue-on-error: a committed, valid icon set
+        # already exists, so this is an enhancement, not a dependency.
+        run: bunx tauri icon public/smartbill-logo-1024.png
+        continue-on-error: true
+
+      - name: Build Next.js + stage sidecar (Bun runtime + standalone server)
+        run: bun run package:sidecar -- --target ${{ inputs.target || 'x86_64-pc-windows-msvc' }}
+
+      - name: Verify sidecar files staged
+        # Sanity check: both the binary + resource folder must exist
+        # before `tauri build` runs, or the bundle step will fail.
+        run: |
+          if (Test-Path "src-tauri\binaries") {
+            Write-Host "Binaries dir contents:"
+            Get-ChildItem src-tauri\binaries | Format-Table Name,Length
+          } else {
+            Write-Error "src-tauri\binaries MISSING — package:sidecar failed"
+            exit 1
+          }
+          if (Test-Path "src-tauri\resources\server\server.js") {
+            Write-Host "Standalone server.js present."
+          } else {
+            Write-Error "src-tauri\resources\server\server.js MISSING — Next.js build failed"
+            exit 1
+          }
+
+      - name: Pre-build diagnostic (disk space + sidecar size + tool versions)
+        # Catches "disk full" / "sidecar not staged" / "wrong tool version"
+        # BEFORE the slow Tauri step runs — saves 15+ minutes of debugging.
+        run: |
+          Write-Host "===== Pre-build diagnostic ====="
+          $drive = Get-PSDrive C
+          Write-Host "Free disk space on C: $([math]::Round($drive.Free / 1MB, 2)) MB"
+          if (Test-Path "src-tauri\binaries") {
+            $binSize = (Get-ChildItem src-tauri\binaries -Recurse -File | Measure-Object -Property Length -Sum).Sum
+            Write-Host "Sidecar binary size: $([math]::Round($binSize / 1MB, 2)) MB"
+          }
+          if (Test-Path "src-tauri\resources\server") {
+            $srvSize = (Get-ChildItem src-tauri\resources\server -Recurse -File | Measure-Object -Property Length -Sum).Sum
+            Write-Host "Server resources size: $([math]::Round($srvSize / 1MB, 2)) MB"
+          }
+          Write-Host "Tauri CLI version:"
+          bunx tauri --version
+          Write-Host "===== End diagnostic ====="
+
+      - name: Build Tauri Windows installer (NSIS setup .exe)
+        # =============================================================================
+        # v16 FIX for the spurious "upload build log (on failure)" issue.
+        # -----------------------------------------------------------------------------
+        # The previous pattern was:
+        #     bunx tauri build --verbose --target X 2>&1 | Tee-Object -FilePath build.log
+        #     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        #
+        # That pipeline is FRAGILE in pwsh 7.3+ because:
+        #   (a) `2>&1` converts every stderr line from cargo/tauri into an
+        #       ErrorRecord object. With $PSNativeCommandUseErrorActionPreference
+        #       = $true (the 7.3+ default) and $ErrorActionPreference =
+        #       'Stop' (set by some runner images), the FIRST stderr write
+        #       halts the whole script mid-build — even when tauri build
+        #       would have succeeded.
+        #   (b) After the pipeline, $LASTEXITCODE is the exit code of the
+        #       LAST NATIVE COMMAND in the pipeline (bunx). bunx is a
+        #       wrapper — its exit-code propagation through PowerShell
+        #       pipelines has historically been unreliable.
+        #
+        # The result: the workflow sometimes showed "upload build log
+        # (on failure)" even when the actual tauri build had succeeded.
+        #
+        # THE v16 FIX: run `cmd /c "bunx tauri build ... 1>build.log 2>&1"`.
+        # cmd.exe handles the redirection itself (no PowerShell stream
+        # involved), and $LASTEXITCODE reflects cmd's exit code, which
+        # propagates bunx's exit code reliably. The build.log file
+        # captures stdout+stderr merged for the failure artifact, AND
+        # we print the tail to the workflow log so the user can see the
+        # error inline without downloading the artifact.
+        # =============================================================================
+        shell: pwsh
+        run: |
+          $target = '${{ inputs.target || 'x86_64-pc-windows-msvc' }}'
+          Write-Host "::group::Tauri build (streaming to build.log — tail printed after)"
+          # cmd /c keeps the native exit code clean (see comment above).
+          # 1> overwrites build.log on each run (no stale append).
+          # 2>&1 merges stderr into the same file so cargo warnings land
+          # in the same place as tauri's own output.
+          # --bundles nsis: ONE installer format only (upgrade/replace
+          # policy — see the header comment). tauri.conf.json also pins
+          # targets:["nsis"]; the flag keeps this step deterministic
+          # even if the config is ever edited.
+          & cmd /c "bunx tauri build --verbose --target $target --bundles nsis 1>build.log 2>&1"
+          $tauriExit = $LASTEXITCODE
+          Write-Host "::endgroup::"
+
+          # Always stream the tail to the workflow log so the user can
+          # see what happened without downloading the failure artifact.
+          if (Test-Path build.log) {
+            $logSize = (Get-Item build.log).Length
+            Write-Host "build.log size: $logSize bytes"
+            Write-Host "===== build.log (tail, last 250 lines) ====="
+            Get-Content build.log -Tail 250 | ForEach-Object { Write-Host $_ }
+          } else {
+            Write-Host "::error::build.log was not produced — tauri build may have failed before any output was written."
+          }
+
+          if ($tauriExit -ne 0) {
+            Write-Host "::error::Tauri build failed with exit code $tauriExit. The full build.log is available as the 'build-log-on-failure' artifact at the bottom of this run."
+            exit $tauriExit
+          }
+          Write-Host "Tauri build succeeded (exit 0)."
+
+      - name: Upload build log (on failure)
+        # If the build fails, the exact compile/bundle error is downloadable
+        # from the run's Artifacts section — open "build-log-on-failure".
+        # The full tail is ALSO printed inline in the workflow log by the
+        # step above, so you usually don't need the artifact — but it's
+        # there for the complete file (the workflow log truncates very
+        # long output).
+        if: failure()
+        # actions/upload-artifact v7.0.2 — NODE-24 FIX: v4.6.x ran on the
+        # deprecated Node 20 runtime (GitHub changelog 2025-09-19 — "Node 20
+        # actions are force-migrated to Node 24 and warn on every run"). All
+        # pinned first-party actions below now target node24; verified from
+        # each tag's action.yml `runs.using`.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-log-on-failure
+          path: build.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      # REMEDIATION P1.2 (2026-11): the old "Locate built artifacts" step
+      # was deleted — it set `id: locate` with no outputs and only printed
+      # a log line; dead weight in the pipeline.
+
+      - name: Upload NSIS installer (.exe)
+        if: always()
+        # actions/upload-artifact v7.0.2 (node24 — see NODE-24 FIX note above)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: SmartBILL-Windows-EXE-${{ inputs.target || 'x86_64-pc-windows-msvc' }}
+          path: src-tauri/target/${{ inputs.target || 'x86_64-pc-windows-msvc' }}/release/bundle/nsis/*.exe
+          if-no-files-found: warn
+          retention-days: 30
+
+  # ── Release: attach the installer to the GitHub Release on tag pushes ────
+  attach-to-release:
+    name: Attach installer to GitHub Release
+    needs: build-windows
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all workflow artifacts
+        # actions/download-artifact v8.0.2 — NODE-24 FIX: v5.0.0 still ran on
+        # the deprecated Node 20 runtime; v8 targets node24 (inputs `path`
+        # etc. unchanged).
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: artifacts
+
+      - name: Attach installers to the Release
+        # softprops/action-gh-release v3.0.4 — NODE-24 FIX: the pinned v2
+        # commit still ran on the deprecated Node 20 runtime; v3 targets
+        # node24 (same files/generate_release_notes/draft/prerelease inputs).
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
+        with:
+          files: |
+            artifacts/SmartBILL-Windows-EXE-*/*.exe
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref, '-') }}

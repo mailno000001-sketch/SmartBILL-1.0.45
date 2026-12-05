@@ -1,0 +1,78 @@
+/* ============================================================
+   SmartBILL — Design Tokens (AUTO-GENERATED — DO NOT EDIT BY HAND)
+   ============================================================
+   Source:    design-system.config.ts
+   Grid:      4px (8pt/4pt soft grid)
+   Type:      Major-Third r=1.25 (base 16px)
+   Line-Ht:   LH = ⌈FS × 1.4 ÷ 4⌉ × 4
+   Viewport:  V_min=320, V_max=1024
+
+   Regenerate:  bun run gen:tokens
+   ============================================================ */
+
+:root {
+  /* Config — exposed at runtime so dev tools can inspect the math. */
+  --ds-grid: 4;
+  --ds-base: 16;
+  --ds-ratio: 1.25;
+  --ds-viewport-min: 320;
+  --ds-viewport-max: 1024;
+  --ds-lh-multiplier: 1.4;
+
+  /* Spacing scale — every step a 4pt multiple (the engine's grid). */
+  --ds-space-4: 4px;
+  --ds-space-8: 8px;
+  --ds-space-12: 12px;
+  --ds-space-16: 16px;
+  --ds-space-24: 24px;
+  --ds-space-32: 32px;
+  --ds-space-48: 48px;
+
+  /* Radius scale — 4pt multiples, expressed relative to --radius. */
+  --ds-radius-0: 0px;
+  --ds-radius-4: 4px;
+  --ds-radius-8: 8px;
+  --ds-radius-12: 12px;
+  --ds-radius-16: 16px;
+  --ds-radius-20: 20px;
+  --ds-radius-full: 9999px;
+
+  /* Z-index ladder — multiples of 10 (see globals.css :root --z-*). */
+  --ds-z-base: 0;
+  --ds-z-sticky: 20;
+  --ds-z-dropdown: 50;
+  --ds-z-modal: 70;
+  --ds-z-popover: 80;
+  --ds-z-overlay: 90;
+  --ds-z-toast: 100;
+
+  /* Type scale + line-height scale —
+     Size_k = base × ratio^k (Major Third);  LH = ⌈FS × 1.4 ÷ 4⌉ × 4.
+     Use var(--type-sm)/var(--lh-sm) pairs to prevent baseline drift
+     between adjacent text blocks. */
+  --type-xs: 13px;
+  --type-sm: 16px;
+  --type-md: 20px;
+  --type-lg: 25px;
+  --type-xl: 31px;
+  --type-2xl: 39px;
+
+  --lh-xs: 20px;  /* 13px × 1.4 = 18.20 → snap → 20px */
+  --lh-sm: 24px;  /* 16px × 1.4 = 22.40 → snap → 24px */
+  --lh-md: 28px;  /* 20px × 1.4 = 28.00 → snap → 28px */
+  --lh-lg: 36px;  /* 25px × 1.4 = 35.00 → snap → 36px */
+  --lh-xl: 44px;  /* 31px × 1.4 = 43.40 → snap → 44px */
+  --lh-2xl: 56px;  /* 39px × 1.4 = 54.60 → snap → 56px */
+
+  /* Optical centering — descender depth ≈ descenderRatio × FontSize.
+     For button text: padding-bottom = padding-top + this. */
+  --ds-optical-descender: 4px;
+
+  /* Fluid interpolations — clamp(S_min, b + m·vw, S_max).
+     m = (S_max − S_min) / (V_max − V_min);  b = S_min − m · V_min.
+     Mobile → S_min;  Desktop → S_max;  between → linear. */
+  --fluid-body-pad: clamp(16px, 1.45px + 4.55vw, 48px);  /* 16→48, m=4.55vw, b=1.45px */
+  --fluid-card-pad: clamp(24px, 16.73px + 2.27vw, 40px);  /* 24→40, m=2.27vw, b=16.73px */
+  --fluid-h1: clamp(20px, 15px + 1.56vw, 31px);  /* 20→31, m=1.56vw, b=15px */
+  --fluid-logo: clamp(48px, 40.73px + 2.27vw, 64px);  /* 48→64, m=2.27vw, b=40.73px (1:1) */
+}

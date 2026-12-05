@@ -1,0 +1,45 @@
+[package]
+name = "smartbill"
+version = "1.0.45"
+description = "Offline-first GST invoice + billing manager (Tauri 2 desktop shell)"
+authors = ["SmartBILL"]
+edition = "2021"
+rust-version = "1.77"
+
+# ── Tauri 2.x library + build script ────────────────────────────────────────
+# VERSION ALIGNMENT (v42): the Tauri CLI REQUIRES each Rust crate to share
+# the same MAJOR.MINOR as its npm counterpart (@tauri-apps/api ↔ tauri,
+# @tauri-apps/plugin-* ↔ tauri-plugin-*) — "the Rust crates and JS packages
+# are on different minor versions" was a hard CI failure ~20 min into the
+# Windows build (see scripts/check-tauri-versions.ts + `bun run check:tauri`,
+# which is enforced in CI and in the packager pre-flight). The requirements
+# below are therefore minor-pinned to the npm side (bun.lock), and Cargo.lock
+# resolves within them. After any `bun install` that bumps @tauri-apps/*,
+# run `cd src-tauri && cargo update -p tauri --precise <matching minor>` …
+# or just `bun run check:tauri` for the exact remediation list.
+[lib]
+name = "smartbill_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = [] }
+tauri-plugin-shell = "2.6"
+tauri-plugin-dialog = "2.8"
+tauri-plugin-fs = "2.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ── Release profile — smaller binaries, faster startup ──────────────────────
+# Tauri ships optimized release builds by default; lto = true + single
+# codegen-unit squeezes another ~20% off the binary size at the cost of
+# slower compile (acceptable for an offline desktop app shipped rarely).
+# NOTE: panic is left at the default "unwind" — a panic in a background
+# thread (sidecar drain, port polling) must not abort the whole app while
+# the user has unsaved invoice work open.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

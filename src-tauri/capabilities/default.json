@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "SmartBILL default window — core + shell + dialog + fs plugin permissions for the main invoice-manager window. REMOTE URL NOTE (v6): in production the webview is navigated to the local Next.js server at http://127.0.0.1:<port>, which Tauri classifies as a REMOTE origin (not the tauri:// custom protocol) — without these remote entries every IPC call (shell.open, dialog, fs) is rejected with 'Command not allowed by ACL'. The URL patterns match any path/query/hash on those host+port pairs. REVIEW FIX (task 9-d): http://localhost:3000 is ALSO allowed — tauri dev (devUrl) uses the localhost hostname, so without it shell/dialog/fs IPC is ACL-denied in dev mode while working in production. PORT AUTO-FALLBACK (v32): the sidecar binds the FIRST FREE port of 127.0.0.1:3000–3009 (the owner runs a second localhost app that often already holds 3000 — pre-v32 that killed SmartBILL's server and the window stayed blank), so every 127.0.0.1 port in that range is allow-listed. KEEP IN SYNC with PORT_CANDIDATES in src-tauri/src/lib.rs. SEC-REVIEW FIX (v21): shell:allow-execute + shell:allow-spawn were REMOVED — the sidecar (Bun runtime) is spawned Rust-side in lib.rs setup, which does NOT require IPC permissions, so these grants only widened the blast radius of any future script injection in the webview (arbitrary args to the Bun sidecar = native code execution). The webview retains exactly what it needs: shell:allow-open (external links), dialog, fs.",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:3000",
+      "http://localhost:3000",
+      "http://127.0.0.1:3001",
+      "http://127.0.0.1:3002",
+      "http://127.0.0.1:3003",
+      "http://127.0.0.1:3004",
+      "http://127.0.0.1:3005",
+      "http://127.0.0.1:3006",
+      "http://127.0.0.1:3007",
+      "http://127.0.0.1:3008",
+      "http://127.0.0.1:3009"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "shell:allow-open",
+    "dialog:default",
+    "fs:default"
+  ]
+}

@@ -1,0 +1,23 @@
+# SmartBILL — editor policy (pairs with .gitattributes)
+# Enforces LF + UTF-8 + final newline in editors (VS Code, JetBrains,
+# Sublime, …) regardless of OS-level settings. Together with
+# .gitattributes this makes line endings fully deterministic on every
+# platform — the fix for the Windows "LF will be converted to CRLF"
+# Git warning.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Markdown: trailing spaces can be meaningful (hard line breaks)
+[*.md]
+trim_trailing_whitespace = false
+
+# Windows-native scripts keep CRLF (cmd.exe requirement)
+[*.{bat,cmd,ps1}]
+end_of_line = crlf

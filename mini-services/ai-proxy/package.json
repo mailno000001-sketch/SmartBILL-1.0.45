@@ -1,0 +1,13 @@
+{
+  "name": "smartbill-ai-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SmartBILL AI proxy — keeps Gemini/Mistral keys server-side (port 3001). Optional companion service for the AI Smart Scanner.",
+  "scripts": {
+    "dev": "bun --hot index.ts",
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "z-ai-web-dev-sdk": "^0.0.18"
+  }
+}

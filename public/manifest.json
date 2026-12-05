@@ -1,0 +1,75 @@
+{
+  "name": "SmartBILL — Invoice Manager",
+  "short_name": "SmartBILL",
+  "description": "Desktop-style GST invoice manager with AI smart scanner, ledger, e-invoice, e-way bill, and GST returns.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#006FFC",
+  "categories": ["business", "finance", "productivity", "utilities"],
+  "lang": "en-IN",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/smartbill-favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Invoice",
+      "short_name": "Invoice",
+      "description": "Start a new sales invoice",
+      "url": "/?action=new-invoice"
+    },
+    {
+      "name": "AI Smart Scanner",
+      "short_name": "Scan",
+      "description": "Scan a bill with AI OCR",
+      "url": "/?action=scan"
+    },
+    {
+      "name": "Dashboard",
+      "short_name": "Home",
+      "description": "Open the dashboard",
+      "url": "/"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "SmartBILL dashboard"
+    }
+  ]
+}

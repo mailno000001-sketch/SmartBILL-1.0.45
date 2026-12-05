@@ -1,0 +1,89 @@
+# =============================================================================
+# SmartBILL — Git line-ending policy (v27)
+# =============================================================================
+# WHY THIS FILE EXISTS
+# On Windows, "Git for Windows" defaults to core.autocrlf=true. When this
+# repository (all files stored with LF) is cloned or checked out, Git rewrites
+# every text file to CRLF in the working tree and prints warnings like:
+#
+#   "This file uses 'LF' line endings, but Git is configured to convert them
+#    to 'CRLF' the next time the file is checked out."
+#
+# That silently breaks shell scripts, pollutes every diff with whole-file
+# changes, and makes byte-exact file comparisons impossible.
+#
+# THE FIX
+# `.gitattributes` takes precedence over every user's core.autocrlf setting
+# for THIS repository: text files are committed AND checked out with LF on
+# every operating system. Windows users get LF working trees — which Bun,
+# Node, Rust, and NSIS all handle perfectly.
+#
+# ONE-TIME CLEANUP (only needed if you already committed files while
+# autocrlf was rewriting them — run this once from the repo root):
+#
+#   git add --renormalize .
+#   git commit -m "Normalize line endings to LF"
+
+# ── Default rule ────────────────────────────────────────────────────────────
+# Auto-detect text files; force LF in the index AND in the working tree.
+* text=auto eol=lf
+
+# ── Explicit source types (deterministic — no auto-detection guesswork) ────
+*.ts           text eol=lf
+*.tsx          text eol=lf
+*.js           text eol=lf
+*.mjs          text eol=lf
+*.cjs          text eol=lf
+*.jsx          text eol=lf
+*.json         text eol=lf
+*.jsonc        text eol=lf
+*.css          text eol=lf
+*.html         text eol=lf
+*.htm          text eol=lf
+*.svg          text eol=lf
+*.md           text eol=lf
+*.txt          text eol=lf
+*.yml          text eol=lf
+*.yaml         text eol=lf
+*.toml         text eol=lf
+*.lock         text eol=lf
+*.nsh          text eol=lf
+*.rs           text eol=lf
+*.map          text eol=lf
+*.sql          text eol=lf
+*.editorconfig text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+# ── Windows-native scripts MUST keep CRLF (cmd.exe requirement) ────────────
+*.bat          text eol=crlf
+*.cmd          text eol=crlf
+*.ps1          text eol=crlf
+
+# ── Unix shell scripts are LF-only (CRLF breaks the shebang line) ──────────
+*.sh           text eol=lf
+
+# ── Binaries — never normalize, never diff ─────────────────────────────────
+*.png          binary
+*.jpg          binary
+*.jpeg         binary
+*.gif          binary
+*.webp         binary
+*.ico          binary
+*.icns         binary
+*.exe          binary
+*.dll          binary
+*.so           binary
+*.dylib        binary
+*.node         binary
+*.zip          binary
+*.gz           binary
+*.7z           binary
+*.woff         binary
+*.woff2        binary
+*.ttf          binary
+*.otf          binary
+*.eot          binary
+*.db           binary
+*.sqlite       binary
+*.pid          binary
